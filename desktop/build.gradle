@@ -1,0 +1,59 @@
+plugins {
+    id 'org.jetbrains.kotlin.jvm'
+    id 'application'
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+}
+
+tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
+    compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
+}
+
+dependencies {
+    implementation project(':core')
+    implementation "com.badlogicgames.gdx:gdx-backend-lwjgl3:$gdxVersion"
+    implementation "com.badlogicgames.gdx:gdx-platform:$gdxVersion:natives-desktop"
+    implementation "com.badlogicgames.gdx:gdx-freetype-platform:$gdxVersion:natives-desktop"
+}
+
+// Τα κοινά assets μπαίνουν στο classpath, ώστε το παιχνίδι να τα βρίσκει και ως .jar/.exe.
+sourceSets.main.resources.srcDirs += [rootProject.file('assets').path]
+
+application {
+    mainClass = 'gr.algominds.proedros.desktop.DesktopLauncherKt'
+    applicationName = 'TrelosProedros'
+}
+
+tasks.named('run') {
+    workingDir = rootProject.file('assets')
+    if (System.getProperty('os.name').toLowerCase().contains('mac')) jvmArgs '-XstartOnFirstThread'
+}
+
+// Ένα αυτόνομο .jar με όλα μέσα: desktop/build/libs/TrelosProedros.jar
+tasks.register('dist', Jar) {
+    dependsOn tasks.named('classes')
+    archiveFileName = 'TrelosProedros.jar'
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    manifest { attributes 'Main-Class': application.mainClass.get() }
+    from sourceSets.main.output
+    from { configurations.runtimeClasspath.collect { it.isDirectory() ? it : zipTree(it) } }
+    exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA'
+}
+
+// Φάκελος με TrelosProedros.exe για Windows (θέλει JDK 17+ με jpackage).
+tasks.register('packageWindows', Exec) {
+    dependsOn tasks.named('dist')
+    def out = layout.buildDirectory.dir('package').get().asFile
+    doFirst { delete out }
+    commandLine 'jpackage', '--type', 'app-image',
+            '--input', layout.buildDirectory.dir('libs').get().asFile.path,
+            '--main-jar', 'TrelosProedros.jar',
+            '--name', 'TrelosProedros',
+            '--app-version', '1.0.0',
+            '--icon', rootProject.file('tools/icon.ico').path,
+            '--java-options', '-Xmx1g',
+            '--dest', out.path
+}
